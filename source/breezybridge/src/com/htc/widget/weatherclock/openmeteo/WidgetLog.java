@@ -44,6 +44,7 @@ public final class WidgetLog {
 
     /** AppWidgetManager.updateAppWidget(id, views), recorded. */
     public static void full(AppWidgetManager mgr, int id, RemoteViews rv) {
+        rv = WidgetLook.fit(mgr, id, rv, true);
         try {
             mgr.updateAppWidget(id, rv);
             note(id, true, rv, null);
@@ -55,6 +56,7 @@ public final class WidgetLog {
 
     /** AppWidgetManager.partiallyUpdateAppWidget(id, views), recorded. */
     public static void partial(AppWidgetManager mgr, int id, RemoteViews rv) {
+        rv = WidgetLook.fit(mgr, id, rv, false);
         try {
             mgr.partiallyUpdateAppWidget(id, rv);
             note(id, false, rv, null);
@@ -64,16 +66,24 @@ public final class WidgetLog {
         }
     }
 
+    static Context app() {
+        if (sApp == null) {
+            try {
+                Object app = Class.forName("android.app.ActivityThread").getMethod("currentApplication").invoke(null);
+                if (app instanceof Context) sApp = (Context) app;
+            } catch (Throwable ignored) {
+            }
+        }
+        return sApp;
+    }
+
     static void init(Context ctx) {
         if (sApp == null && ctx != null) sApp = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
     }
 
     private static void note(int id, boolean full, RemoteViews rv, Throwable error) {
         try {
-            if (sApp == null) {
-                Object app = Class.forName("android.app.ActivityThread").getMethod("currentApplication").invoke(null);
-                if (app instanceof Context) sApp = (Context) app;
-            }
+            app();
             long now = System.currentTimeMillis();
             Entry e;
             synchronized (sEntries) {

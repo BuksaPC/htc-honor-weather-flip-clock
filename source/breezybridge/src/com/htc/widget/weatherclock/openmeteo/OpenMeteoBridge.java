@@ -240,37 +240,58 @@ public class OpenMeteoBridge extends ContentProvider {
 
     static void requestSync(Context context, boolean force) {
         if (context == null) return;
-        if (sSyncing) {
-            if (force) sSyncAgain = true;
-            return;
+        synchronized (WORKER) {  // one worker: claimed here, not when its thread gets going
+            if (sSyncing) {
+                if (force) sSyncAgain = true;
+                return;
+            }
+            long now = System.currentTimeMillis();
+            if (!force && now - sLastSyncMs < MIN_SYNC_INTERVAL_MS) return;
+            sLastSyncMs = now;
+            sSyncing = true;
         }
-        long now = System.currentTimeMillis();
-        if (!force && now - sLastSyncMs < MIN_SYNC_INTERVAL_MS) return;
-        sLastSyncMs = now;
         final Context app = context.getApplicationContext() != null ? context.getApplicationContext() : context;
         new Thread(() -> syncAll(app), "breezy-sync").start();
     }
 
-    static void syncAll(Context context) {
-        if (context == null) return;
-        synchronized (SYNC_LOCK) {
-            if (sSyncing) return;
-            sSyncing = true;
-            try {
-                OpenMeteoBridge b = new OpenMeteoBridge();
-                b.mAttached = context;
-                b.syncFromBreezy();
-            } catch (Throwable t) {
-                BreezyWeather.log(context, "sync failed: " + t);
-            } finally {
-                sSyncing = false;
+    private static final Object WORKER = new Object();
+
+    /** On the worker thread requestSync started; again for as long as it is asked to meanwhile. */
+    private static void syncAll(Context context) {
+        while (true) {
+            synchronized (SYNC_LOCK) {
+                try {
+                    OpenMeteoBridge b = new OpenMeteoBridge();
+                    b.mAttached = context;
+                    b.syncFromBreezy();
+                } catch (Throwable t) {
+                    BreezyWeather.log(context, "sync failed: " + t);
+                }
+            }
+            synchronized (WORKER) {
+                if (!sSyncAgain) {
+                    sSyncing = false;
+                    return;
+                }
+                sSyncAgain = false;
             }
         }
-        if (sSyncAgain) {
-            sSyncAgain = false;
-            requestSync(context, true);
-        }
     }
+
+    private static final android.os.Handler RETRY = new android.os.Handler(android.os.Looper.getMainLooper());
+
+    /** One retry at a time; a sync that works cancels it. */
+    private static void retryIn(Context ctx, long ms) {
+        RETRY.removeCallbacksAndMessages(null);
+        RETRY.postDelayed(() -> requestSync(ctx, true), ms);
+    }
+
+    /** Waits before asking Breezy again after it gave no locations; after these, the regular syncs go on. */
+    private static final long[] RETRY_MS = {5_000, 30_000, 120_000};
+    /** Syncs in a row without a usable answer (under SYNC_LOCK). */
+    private static int sMisses;
+    /** Breezy already said once that it has no locations; the second time in a row it is believed. */
+    private static boolean sEmptySeen;
 
     private void syncFromBreezy() throws JSONException {
         Context ctx = ctx();
@@ -280,9 +301,25 @@ public class OpenMeteoBridge extends ContentProvider {
             return;
         }
         List<BreezyWeather.Place> places = BreezyWeather.places(ctx);
+        // No answer, or the first empty one after a working sync: keep the weather we have and ask again.
+        boolean doubtful = places == null || (places.isEmpty() && !sEmptySeen && BreezyWeather.lastSync(ctx) > 0
+                && BreezyWeather.quickState(ctx) == BreezyWeather.State.READY);
+        if (doubtful) {
+            if (places != null) {
+                retryIn(ctx, RETRY_MS[0]);  // the second empty answer settles it
+            } else if (sMisses < RETRY_MS.length) {
+                retryIn(ctx, RETRY_MS[sMisses++]);
+            }
+            sEmptySeen = places != null;
+            refreshWidgets(ctx);  // a changed setting asks for a sync to be drawn
+            return;
+        }
+        RETRY.removeCallbacksAndMessages(null);
+        sEmptySeen = false;
         BreezyWeather.Place main = BreezyWeather.main(ctx, places);
         BreezyWeather.setHasLocation(ctx, main != null);
         if (main == null) {
+            sMisses = 0;
             BreezyWeather.log(ctx, "Breezy Weather has no locations");
             refreshWidgets(ctx);
             return;
@@ -320,14 +357,20 @@ public class OpenMeteoBridge extends ContentProvider {
             } catch (Exception e) {
                 BreezyWeather.log(ctx, "row failed: " + e);
             }
-            if (row == null) row = previousRow(data, k);
+            if (row != null) row.put("placeId", p.id);
+            else row = previousRow(data, k, p.id);
             if (row != null) out.put(row);
         }
         saveArray(KEY_DATA, out);
         JSONObject first = out.length() > 0 ? out.optJSONObject(0) : null;
         String summary = main.name + (first == null ? "" : ", " + first.optString("curTempC") + "°C, "
                 + first.optString("highTempC") + "°/" + first.optString("lowTempC") + "°");
-        BreezyWeather.setLastSync(ctx, summary);
+        if (weather.get(main.id) != null) {
+            sMisses = 0;
+            BreezyWeather.setLastSync(ctx, summary);
+        } else if (sMisses < RETRY_MS.length) {
+            retryIn(ctx, RETRY_MS[sMisses++]);  // the locations came but not the weather
+        }
         // The log leaves the place name out (people share it in bug reports); the settings screen shows it.
         BreezyWeather.log(ctx, "synced " + out.length() + " rows from Breezy: " + (first == null ? ""
                 : first.optString("curTempC") + "°C, " + first.optString("highTempC") + "°/"
@@ -344,6 +387,16 @@ public class OpenMeteoBridge extends ContentProvider {
     }
 
     private static void refreshWidgets(Context ctx) {
+        refreshWidgets(ctx, 0);
+    }
+
+    /** Once the clock isn't flipping: a full redraw replaces the widget, and with it a flip under way. */
+    private static void refreshWidgets(Context ctx, int waited) {
+        if (FlipAnimV3.flipping() && waited < 20) {
+            new android.os.Handler(android.os.Looper.getMainLooper())
+                    .postDelayed(() -> refreshWidgets(ctx, waited + 1), 300);
+            return;
+        }
         sendAppBroadcast(ctx, new Intent(WIDGET_TRIGGER));
         try {
             FlipClockTicker.tickWidgets(ctx, true);
@@ -377,11 +430,14 @@ public class OpenMeteoBridge extends ContentProvider {
         return p != null ? p : main;
     }
 
-    private static JSONObject previousRow(JSONArray data, String[] k) {
+    /** The stored row, unless it is another place's weather (rows from before v1.2.14 don't say). */
+    private static JSONObject previousRow(JSONArray data, String[] k, String placeId) {
         for (int i = 0; i < data.length(); i++) {
             JSONObject row = data.optJSONObject(i);
             if (row != null && k[0].equals(row.optString("type", "")) && k[1].equals(row.optString("param1", ""))
-                    && k[2].equals(row.optString("param2", ""))) return row;
+                    && k[2].equals(row.optString("param2", ""))) {
+                return placeId.equals(row.optString("placeId", placeId)) ? row : null;
+            }
         }
         return null;
     }

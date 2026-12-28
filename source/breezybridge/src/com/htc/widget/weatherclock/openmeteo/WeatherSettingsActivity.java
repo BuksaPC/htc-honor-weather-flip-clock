@@ -144,6 +144,20 @@ public class WeatherSettingsActivity extends Activity {
             OpenMeteoBridge.requestSync(this, true);  // redraws the widgets in the new layout
         }));
 
+        mList.addView(toggle("Show the hour with two digits (07:30)", FlipStyle.leadingZero(this), on -> {
+            FlipStyle.setLeadingZero(this, on);
+            OpenMeteoBridge.requestSync(this, true);
+        }));
+        mList.addView(label("Widget background"));
+        int bgAt = 0;
+        for (int k = 0; k < WidgetLook.BACKGROUNDS.length; k++) {
+            if (WidgetLook.BACKGROUNDS[k] == WidgetLook.background(this)) bgAt = k;
+        }
+        mList.addView(radios(new String[]{"Normal", "Lighter", "Faint", "None (transparent)"}, bgAt, i -> {
+            WidgetLook.setBackground(this, WidgetLook.BACKGROUNDS[i]);
+            OpenMeteoBridge.requestSync(this, true);
+        }));
+
         header("After unlocking (as on HTC Sense)");
         boolean flip = FlipStyle.unlockFlip(this), anim = UnlockWeather.enabled(this);
         mList.addView(radios(new String[]{"Nothing", "Flip the clock", "Play the weather animation",
@@ -154,6 +168,8 @@ public class WeatherSettingsActivity extends Activity {
             refreshUnlockWeather();
             if (i >= 2) allowUnlockWeather();
         }));
+        mList.addView(toggle("Flip from an earlier time, as Sense did (the old time may show briefly after unlocking)",
+                FlipStyle.setBack(this), on -> FlipStyle.setSetBack(this, on)));
         mList.addView(toggle("Flip sound (when the ringer is on)", FlipSound.enabled(this), on -> {
             FlipSound.setEnabled(this, on);
             refreshUnlockWeather();

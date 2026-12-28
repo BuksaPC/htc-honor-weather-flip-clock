@@ -7,7 +7,7 @@ The classic **HTC Sense flip clock and weather widget** for modern Android, with
 
 | | |
 |---|---|
-| **Latest release** | **v1.2.13-breezy**: `HTC-WeatherClock-10.10.1059527-android36-v1.2.13-breezy.apk` ([Releases](https://github.com/BuksaPC/htc-honor-weather-flip-clock/releases)) |
+| **Latest release** | **v1.2.14-breezy**: `HTC-WeatherClock-10.10.1059527-android36-v1.2.14-breezy.apk` ([Releases](https://github.com/BuksaPC/htc-honor-weather-flip-clock/releases)) |
 | **Needs** | Android 7.0+ and Breezy Weather ([F-Droid](https://f-droid.org/packages/org.breezyweather/) or [GitHub](https://github.com/breezy-weather/breezy-weather/releases)) |
 | **Root / adb** | Not needed |
 | **Internet permission** | None. Breezy fetches the weather; the widget only reads what Breezy shares on the phone |
@@ -50,9 +50,12 @@ Updating from the **Honor edition** (v1.2.3-honor)? Install over it. The `adb ap
 |---|---|
 | Weather source | Breezy status (city, temperature, high/low, last update), plus **Open Breezy** and **Breezy settings** |
 | Clock design | **Modern HTC** (thin digits, default) or **Classic HTC (Desire)**: the Hero/Desire flip clock with its bold digits, cards, glass panel and AM/PM (12-hour time) |
+| Show the hour with two digits | 07:30 instead of 7:30. Off by default |
+| Widget background | The panels behind the weather and the forecast: normal (default), lighter, faint or none |
 | Temperature | °C or °F |
 | Show the feels-like temperature | Shows Breezy's feels-like value, labelled **"Feels like"** on the widget |
 | After unlocking | Nothing, flip the clock (default), play the weather animation over the home screen, or both. The animation needs **Display over other apps** and **Usage access**, so it only plays on the home screen, never over an app |
+| Flip from an earlier time, as Sense did | The clock is set back while locked and flips forward after unlocking, so the earlier time may show briefly. On by default on Honor phones only |
 | Flip sound | A soft click with the unlock flip, only when the ringer is on and you unlock to the home screen (needs **Usage access**). Off by default |
 | Animate weather changes | When the icon or the temperature changes, the old one fades out over the new one (on by default) |
 | Show the 5-day forecast | The next five days (day, icon, high/low) on HTC's dark panel under the weather bar, as on Sense's 4x3 weather clock. Stretch the widget one row taller to see it; at 4x2 it stays hidden. Tapping it opens Breezy. Off by default |
@@ -72,7 +75,14 @@ Updating from the **Honor edition** (v1.2.3-honor)? Install over it. The `adb ap
 - **HTC's flip clock, as on Sense 3:** the flap folds down at the hinge and the new half drops into place, with HTC's own motion and timing (0.67 s per flip). On unlock the hour flips once and the minute twice, as on Sense. The home screen plays the animation itself, so it stays smooth.
 - **Unchanged:** the date line, calendar events and themes.
 
-## What's new in v1.2.13-breezy
+## What's new in v1.2.14-breezy
+
+See [release-notes-v1.2.14-breezy.md](release-notes-v1.2.14-breezy.md). Fixes and three settings:
+
+- **Fixed:** "Add a location" showing although a city is set, "Problem loading widget" on Android 11 and older, the old time after unlocking, the clock staying a minute behind, and the forecast cut off at three rows.
+- **New settings:** two-digit hour, widget background (down to transparent), and whether the unlock flip starts from an earlier time.
+
+## v1.2.13-breezy
 
 See [release-notes-v1.2.13-breezy.md](release-notes-v1.2.13-breezy.md). A fix release:
 
@@ -182,6 +192,7 @@ Full technical write-up: **[BREEZY.md](BREEZY.md)** (Breezy edition) and **[ANIM
 
 ## Previous releases
 
+- **v1.2.13-breezy:** widget shows on Samsung One UI, add-widget button. Superseded by v1.2.14-breezy.
 - **v1.2.12-breezy:** date opens the calendar, not Outlook. Superseded by v1.2.13-breezy (widget shows on Samsung One UI).
 - **v1.2.11-breezy:** double unlock flip fixed. Superseded by v1.2.12-breezy (date opens the calendar, not Outlook).
 - **v1.2.10-breezy:** animated HD2 weather icon, new settings, Samsung fix. Superseded by v1.2.11-breezy (double unlock flip fixed).

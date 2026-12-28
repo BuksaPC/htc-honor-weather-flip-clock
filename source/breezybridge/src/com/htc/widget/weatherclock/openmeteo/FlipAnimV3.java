@@ -130,9 +130,15 @@ final class FlipAnimV3 {
         if (!sPrepared || app == null) {
             return false;
         }
-        // sScreenOnAt < sPreparedAt: the screen came on but its SCREEN_ON isn't through onAction yet.
-        return !isScreenOn(app) || locked(app) || sScreenOnAt < sPreparedAt
+        // sScreenOn false: the screen came on but its SCREEN_ON isn't through onAction yet. (Not by comparing
+        // sScreenOnAt with sPreparedAt: screenOn() sets the cards back after it, so that never ended.)
+        return !isScreenOn(app) || locked(app) || Boolean.FALSE.equals(sScreenOn)
                 || SystemClock.elapsedRealtime() - sScreenOnAt < PREPARED_HOLD_MS;
+    }
+
+    /** A flip is running or about to (not merely set back): a full redraw now would cut it short. */
+    static boolean flipping() {
+        return sPlaying;
     }
 
     /** A time change: each card whose value changed flips once, from what it shows to the new value. */
@@ -233,6 +239,9 @@ final class FlipAnimV3 {
         if (FlipStyle.useV3(app) && FlipStyle.unlockFlip(app) && watching(app)) {
             noticed(app, justNow);
         }
+        if (!sPrepared && (justNow || locked(app))) {
+            showNow(app);
+        }
         if (watching(app)) {
             if (FlipStyle.useV3(app) && FlipStyle.unlockFlip(app) && locked(app) && setBack(app)) {
                 prepare(app);  // again, for the current minute
@@ -267,9 +276,13 @@ final class FlipAnimV3 {
                     sHandler.postDelayed(this, 15);
                     return;
                 }
-                if (!on && !Boolean.FALSE.equals(sScreenOn)) {  // not twice: the ticker and the job both report it
-                    ClockLog.tick(app, "PANEL off after " + waited + "ms");
-                    screenOff(app);
+                try {
+                    if (!on && !Boolean.FALSE.equals(sScreenOn)) {  // not twice: the ticker and the job both report it
+                        ClockLog.tick(app, "PANEL off after " + waited + "ms");
+                        screenOff(app);
+                    }
+                } catch (Throwable th) {
+                    Log.w(TAG, "screen off failed", th);
                 }
                 sWaitingOff = false;
                 java.util.List<Runnable> thens = new java.util.ArrayList<>(sOffThen);
@@ -394,7 +407,8 @@ final class FlipAnimV3 {
      * Off on phones that notice the screen coming on only with the minute tick (see LATE_LIMIT).
      */
     private static boolean setBack(Context app) {
-        return !app.getSharedPreferences("flip_clock_setup", 0).getBoolean("setback_off", false);
+        return FlipStyle.setBack(app)
+                && !app.getSharedPreferences("flip_clock_setup", 0).getBoolean("setback_off", false);
     }
 
     private static void noticed(Context app, boolean prompt) {
@@ -484,6 +498,37 @@ final class FlipAnimV3 {
         paint(app, displayHour(c, is24), c.get(Calendar.MINUTE));
     }
 
+    /**
+     * Without the set-back: the right time, painted while the lock screen still hides the widget. The clock isn't
+     * updated with the screen off, so unlocking would show the time it was locked at until the first update.
+     */
+    private static void showNow(Context app) {
+        if (sPlaying || !FlipClockTicker.hasActiveWidgets(app)) {
+            return;
+        }
+        boolean is24 = DateFormat.is24HourFormat(app);
+        Calendar c = Calendar.getInstance();
+        int h = displayHour(c, is24), m = c.get(Calendar.MINUTE);
+        paint(app, h, m);
+        markShown(app, h, m);
+    }
+
+    /** What the cards show, as the ticker recorded it (hour, minute), -1 when unknown. */
+    private static int[] shown() {
+        try {
+            int[] out = new int[2];
+            String[] names = {"sHour", "sMinute"};
+            for (int i = 0; i < 2; i++) {
+                java.lang.reflect.Field f = FlipClockTicker.class.getDeclaredField(names[i]);
+                f.setAccessible(true);
+                out[i] = f.getInt(null);
+            }
+            return out;
+        } catch (Throwable th) {
+            return new int[]{-1, -1};
+        }
+    }
+
     private static void paint(Context app, int h, int m) {
         Resources res = app.getResources();
         String pkg = app.getPackageName();
@@ -502,7 +547,8 @@ final class FlipAnimV3 {
         return "screen " + (sScreenOn == null ? "not seen yet" : sScreenOn ? "on" : "off")
                 + (ago >= 0 ? " (on " + ago + " s ago)" : "")
                 + ", clock set back: " + (sPrepared ? "yes" : "no")
-                + (sApp != null && !setBack(sApp) ? " (off: this phone tells the widget late)" : "")
+                + (sApp == null || setBack(sApp) ? "" : FlipStyle.setBack(sApp) ? " (off: this phone tells the widget late)"
+                : " (off in the settings)")
                 + ", unlock flip this time: " + (sIntroDone ? "played" : "not yet");
     }
 
@@ -587,6 +633,13 @@ final class FlipAnimV3 {
             int m = c.get(Calendar.MINUTE);
             c.add(Calendar.HOUR_OF_DAY, -1);
             int h0 = displayHour(c, is24), m0 = (m + 58) % 60, mid = (m + 59) % 60;
+            if (!sPrepared) {
+                // Not set back: from what the cards show, never from a time that isn't on the screen already.
+                int[] was = shown();
+                h0 = was[0] >= 0 ? was[0] : h;
+                m0 = was[1] >= 0 ? was[1] : m;
+                if (m0 == m) mid = m;
+            }
             if (sPrepared && sPrepH >= 0 && sPrepH != h) {
                 h0 = sPrepH;
             }
@@ -663,9 +716,36 @@ final class FlipAnimV3 {
                         done.run();
                     }
                 }
+                if (flipped) {
+                    catchUp(app);
+                }
             }
         }, flipped ? ms : 0);
     }
+
+    /**
+     * The minute changed while a flip was up (the unlock flip holds for 3 s): the ticker noted the new time as
+     * shown, but its update was held back. Flip on to it now; else the clock stays a minute behind until the next.
+     */
+    private static void catchUp(final Context app) {
+        try {
+            if (sPrepared || sPlaying || sBaseH < 0 || !isScreenOn(app) || locked(app)) {
+                return;
+            }
+            Calendar c = Calendar.getInstance();
+            final int h = displayHour(c, DateFormat.is24HourFormat(app)), m = c.get(Calendar.MINUTE);
+            if (h == sBaseH && m == sBaseM) {
+                return;
+            }
+            ClockLog.tick(app, "CATCH_UP " + sBaseH + ":" + sBaseM + " to " + h + ":" + m);
+            play(app, sBaseH, sBaseM, h, m, () -> markShown(app, h, m));
+        } catch (Throwable th) {
+            Log.w(TAG, "catch-up failed", th);
+        }
+    }
+
+    /** The time last put on the cards here. */
+    private static volatile int sBaseH = -1, sBaseM = -1;
 
     /** One normal flip of a card from {@code from} to {@code to}, or, if it doesn't flip, its flaps hidden. */
     private static boolean card(RemoteViews rv, Resources res, String pkg, String[][] card, boolean flip, int[] from, int[] to) {
@@ -771,6 +851,8 @@ final class FlipAnimV3 {
 
     /** The card's own digits: both ViewFlipper children get each digit, so whichever one is shown is right. */
     private static void base(RemoteViews rv, Resources res, String pkg, int h, int m) {
+        sBaseH = h;
+        sBaseM = m;
         int[] hh = hour(h);
         int[] digits = {hh[0], hh[1], hh[2], m / 10, m % 10};
         for (int i = 0; i < SLOTS.length; i++) {
@@ -798,7 +880,7 @@ final class FlipAnimV3 {
         if (h < 0) {
             return new int[]{-1, -1, -1};
         }
-        return h < 10 ? new int[]{-1, -1, h} : new int[]{h / 10, h % 10, -1};
+        return h < 10 && !FlipStyle.sLeadingZero ? new int[]{-1, -1, h} : new int[]{h / 10, h % 10, -1};
     }
 
     private static int[] minute(int m) {
@@ -833,7 +915,11 @@ final class FlipAnimV3 {
         int[] ids = mgr.getAppWidgetIds(new ComponentName(app.getPackageName(), PROVIDER_4X2));
         if (ids != null) {
             for (int id : ids) {
-                WidgetLog.partial(mgr, id, rv);
+                try {
+                    WidgetLog.partial(mgr, id, rv);
+                } catch (RuntimeException e) {
+                    Log.w(TAG, "update of widget " + id + " failed", e);  // the other widgets still get theirs
+                }
             }
         }
     }

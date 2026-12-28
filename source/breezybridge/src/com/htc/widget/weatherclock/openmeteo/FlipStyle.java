@@ -86,6 +86,37 @@ public final class FlipStyle {
         context.getSharedPreferences(PREFS, 0).edit().putBoolean("design_classic", on).commit();
     }
 
+    /** "Show the hour with two digits": 07 instead of 7. Cached for code without a Context (FlipAnimV3.hour). */
+    static volatile boolean sLeadingZero;
+
+    public static boolean leadingZero(Context context) {
+        try {
+            sLeadingZero = context.getSharedPreferences(PREFS, 0).getBoolean("leading_zero", false);
+        } catch (Throwable th) {
+            Log.w(TAG, "read leading zero failed", th);
+        }
+        return sLeadingZero;
+    }
+
+    public static void setLeadingZero(Context context, boolean on) {
+        sLeadingZero = on;
+        context.getSharedPreferences(PREFS, 0).edit().putBoolean("leading_zero", on).commit();
+    }
+
+    /**
+     * Sense's set-back (FlipAnimV3.prepare): the cards show an hour and two minutes earlier until the unlock flip.
+     * How long that shows depends on the launcher. On Samsung, Pixel and Motorola phones it was long enough to be
+     * reported as a wrong clock, so it is on by default only on Honor, where the timing was measured.
+     */
+    static boolean setBack(Context context) {
+        return context.getSharedPreferences(PREFS, 0).getBoolean("set_back",
+                "HONOR".equalsIgnoreCase(android.os.Build.MANUFACTURER));
+    }
+
+    static void setSetBack(Context context, boolean on) {
+        context.getSharedPreferences(PREFS, 0).edit().putBoolean("set_back", on).apply();
+    }
+
     /** The 4x2 widget's layout for the design (WeatherClock4x2ViewSingle.getLayout and our partial updates). */
     public static int layout4x2(Context context) {
         if (context == null) {
@@ -93,6 +124,7 @@ public final class FlipStyle {
         }
         Resources res = context.getResources();
         String pkg = context.getPackageName();
+        leadingZero(context);
         int id = classic(context) ? res.getIdentifier("specific_weather_clock_4x2_for_5x5", "layout", pkg) : 0;
         return id != 0 ? id : res.getIdentifier("specific_weather_clock_4x2", "layout", pkg);
     }

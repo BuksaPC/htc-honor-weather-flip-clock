@@ -91,7 +91,19 @@ public final class BreezyWeather {
     static State state(Context ctx) {
         if (!installed(ctx)) return State.MISSING;
         if (!permitted(ctx)) return State.NO_PERMISSION;
-        return places(ctx).isEmpty() ? State.NO_LOCATION : State.READY;
+        List<Place> places = places(ctx);
+        if (places == null) return quickState(ctx);  // Breezy did not answer: what the last sync found
+        if (places.isEmpty()) {
+            // The first empty answer after a working sync is doubted (OpenMeteoBridge.syncFromBreezy): it asks again.
+            if (quickState(ctx) == State.READY && lastSync(ctx) > 0) {
+                OpenMeteoBridge.requestSync(ctx, true);
+                return State.READY;
+            }
+            return State.NO_LOCATION;
+        }
+        // The widget still says "Add a location" from an earlier sync: correct it now.
+        if (quickState(ctx) == State.NO_LOCATION) OpenMeteoBridge.requestSync(ctx, true);
+        return State.READY;
     }
 
     private static final String PREFS = "breezy", KEY_NO_LOCATION = "no_location";
@@ -372,11 +384,19 @@ public final class BreezyWeather {
         }
     }
 
+    /**
+     * Breezy's saved locations: empty when it has none, null when it did not answer (its process was being
+     * killed, frozen or updated). The two must stay apart, or a missed answer reads as "Add a location".
+     */
     static List<Place> places(Context ctx) {
         List<Place> out = new ArrayList<>();
         Uri uri = Uri.parse(BASE + "locations").buildUpon().appendQueryParameter("limit", "50").build();
         try (Cursor c = ctx.getContentResolver().query(uri, null, null, null, null)) {
-            while (c != null && c.moveToNext()) {
+            if (c == null) {
+                log(ctx, "locations failed: no answer from Breezy");
+                return null;
+            }
+            while (c.moveToNext()) {
                 Place p = new Place();
                 p.id = text(c, "id");
                 try {
@@ -394,6 +414,7 @@ public final class BreezyWeather {
             }
         } catch (Exception e) {
             log(ctx, "locations failed: " + e);
+            return null;
         }
         return out;
     }
@@ -439,6 +460,7 @@ public final class BreezyWeather {
         MatrixCursor out = new MatrixCursor(cols);
         if (ctx == null || !permitted(ctx)) return out;
         List<Place> all = places(ctx), hits = new ArrayList<>();
+        if (all == null) return out;
         String t = term == null ? "" : term.trim().toLowerCase(Locale.ROOT);
         for (Place p : all) {
             String hay = (p.name + " " + p.state + " " + p.country).toLowerCase(Locale.ROOT);

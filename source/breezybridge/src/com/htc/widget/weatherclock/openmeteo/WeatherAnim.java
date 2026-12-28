@@ -180,10 +180,12 @@ public final class WeatherAnim {
         return sIconHidden;
     }
 
+    private static final android.os.Handler ICON_HANDLER = new android.os.Handler(android.os.Looper.getMainLooper());
+
     static void widgetIcon(Context ctx, boolean show) {
         try {
             Context app = ctx.getApplicationContext();
-            android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+            android.os.Handler h = ICON_HANDLER;  // one handler: another's removeCallbacks finds nothing
             h.removeCallbacks(RESTORE_ICON);
             if (show == !sIconHidden) return;
             sIconHidden = !show;

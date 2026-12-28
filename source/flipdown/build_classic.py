@@ -159,7 +159,7 @@ def forecast_row():
     # The glass is pinned to the day columns (a spare appcompat id): as a match_parent child of a wrap_content
     # frame, its picture's own height (~200dp) made the row that tall, with empty glass below the days.
     days_id = "@id/action_mode_close_button"
-    glass_strip = ["ImageView", [("src", "@drawable/" + ART[PANEL]), ("scaleType", "fitXY"),
+    glass_strip = ["ImageView", [("id", "@id/search_mag_icon"), ("src", "@drawable/" + ART[PANEL]), ("scaleType", "fitXY"),
                                  ("layout_width", "match_parent"), ("layout_height", "wrap_content"),
                                  ("layout_alignTop", days_id), ("layout_alignBottom", days_id),
                                  ("layout_marginTop", FC_GLASS_TOP)], [], 0]
@@ -186,7 +186,7 @@ def glass(root):
     """The dark weather panel becomes the Desire's glass panel, from behind the cards down under the weather."""
     for i, k in enumerate(root[2]):
         if bl.attr(k, "background") == "@drawable/common_panel_dark":
-            root[2][i] = ["ImageView", [("src", "@drawable/" + ART[PANEL]), ("scaleType", "fitXY"),
+            root[2][i] = ["ImageView", [("id", bwc.PANEL_ID), ("src", "@drawable/" + ART[PANEL]), ("scaleType", "fitXY"),
                                         ("layout_width", "match_parent"), ("layout_height", "wrap_content"),
                                         ("layout_marginLeft", "@dimen/weatherclock_base_margin_left"),
                                         ("layout_alignTop", "@id/digital_clock"), ("layout_marginTop", PANEL_TOP),

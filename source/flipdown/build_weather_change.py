@@ -84,6 +84,19 @@ def wrap(root, view_id, flip_id, inner_id):
     parent[2][i] = ["FrameLayout", params + [("clipChildren", "false")], [base, overlay], 0]
 
 
+PANEL_ID = "@id/search_go_btn"  # a spare appcompat id: the setting "Widget background" (WidgetLook) fades it
+
+
+def name_panel(root):
+    """The weather panel gets an id, and its picture as src, so that setImageAlpha can fade it."""
+    for k in root[2]:
+        if attr(k, "background") == "@drawable/common_panel_dark":
+            k[1] = [("id", PANEL_ID), ("scaleType", "fitXY")] + [("src" if n == "background" else n, v) for n, v in k[1]
+                                                                 if n not in ("id", "scaleType")]
+            return
+    raise SystemExit("no weather panel in the 4x2 layout")
+
+
 FORECAST_DAYS = 5
 
 
@@ -161,6 +174,7 @@ def main():
             raise SystemExit(f"{name} already has the overlay: run on the release APK")
         wrap(root, view_id, flip_id, inner_id)
         if name == "specific_weather_clock_4x2":
+            name_panel(root)
             root[2].append(fill_below(forecast_row()))
             unclip_sun(root)
             import build_icon_fx

@@ -170,9 +170,12 @@ final class ClockLog {
             int row = res.getIdentifier("forecast_row", "id", pkg);
             if (row != 0 && WidgetForecast.fill(ctx, rv, BreezyWeather.mainRow(ctx))) rv.setViewVisibility(row, 0);
             java.io.File f = null;
-            for (int hdp : new int[]{220, 330, 400}) {
-                android.widget.FrameLayout parent = new android.widget.FrameLayout(ctx);
-                android.view.View v = rv.apply(ctx, parent);
+            for (int hdp : new int[]{220, 290, 330, 400}) {
+                android.widget.FrameLayout v = new android.widget.FrameLayout(ctx);  // as the launcher's host view
+                WidgetLook.scaleTo(ctx, rv, hdp, WidgetLook.scale(ctx, hdp));
+                android.view.View root = rv.apply(ctx, v);
+                ((android.widget.FrameLayout.LayoutParams) root.getLayoutParams()).gravity = android.view.Gravity.CENTER;
+                v.addView(root);
                 int w = Math.round(380 * res.getDisplayMetrics().density), h = Math.round(hdp * res.getDisplayMetrics().density);
                 v.measure(android.view.View.MeasureSpec.makeMeasureSpec(w, android.view.View.MeasureSpec.EXACTLY),
                         android.view.View.MeasureSpec.makeMeasureSpec(h, android.view.View.MeasureSpec.EXACTLY));

@@ -76,6 +76,7 @@ public class UnlockWatchJob extends JobService {
     @Override
     public boolean onStartJob(JobParameters params) {
         mParams = params;
+        mDone = false;  // Android may start the next run in this same service
         final KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
         final PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
         if (pm != null && !pm.isInteractive()) {
@@ -143,7 +144,7 @@ public class UnlockWatchJob extends JobService {
                 @Override
                 public void run() {
                     PowerManager pm = (PowerManager) app.getSystemService(Context.POWER_SERVICE);
-                    if (pm == null || pm.isInteractive()) {
+                    if ((pm == null || pm.isInteractive()) && FlipAnimV3.watching(app)) {
                         start(app, false);
                     }
                 }
