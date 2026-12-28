@@ -139,6 +139,15 @@ final class WidgetLook {
 
     // ---- Fitting the clock and the forecast into the widget ----
 
+    /** The setting "Shrink the widget…": off by default, as the smaller clock looks worse where the row did fit. */
+    static boolean fitForecast(Context ctx) {
+        return prefs(ctx).getBoolean("fit_forecast", false);
+    }
+
+    static void setFitForecast(Context ctx, boolean on) {
+        prefs(ctx).edit().putBoolean("fit_forecast", on).apply();
+    }
+
     /** Widget id -> the scale last sent, so a resize that arrives with a partial update is noticed. */
     private static final java.util.Map<Integer, Float> sFitted = new java.util.concurrent.ConcurrentHashMap<>();
     /** Not even this much room under the clock: a 4x2 widget, where the row stays cut off. */
@@ -176,9 +185,9 @@ final class WidgetLook {
         return rv;
     }
 
-    /** 1 unless the forecast is on and doesn't quite fit into {@code have} dp (0: the launcher didn't say). */
+    /** 1 unless the forecast and the setting are on and it doesn't quite fit into {@code have} dp (0: the launcher didn't say). */
     static float scale(Context ctx, int have) {
-        if (have <= 0 || !WidgetForecast.enabled(ctx)) return 1;
+        if (have <= 0 || !WidgetForecast.enabled(ctx) || !fitForecast(ctx)) return 1;
         Resources res = ctx.getResources();
         String pkg = ctx.getPackageName();
         android.util.DisplayMetrics dm = res.getDisplayMetrics();

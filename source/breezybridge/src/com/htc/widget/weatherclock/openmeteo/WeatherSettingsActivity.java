@@ -213,6 +213,12 @@ public class WeatherSettingsActivity extends Activity {
             WidgetLook.setForecastIcons(this, i);
             OpenMeteoBridge.requestSync(this, true);
         }));
+        if (Build.VERSION.SDK_INT >= 31) {
+            mList.addView(toggle("Shrink the widget if the 5-day forecast is cut off", WidgetLook.fitForecast(this), on -> {
+                WidgetLook.setFitForecast(this, on);
+                OpenMeteoBridge.requestSync(this, true);
+            }));
+        }
         if (Build.VERSION.SDK_INT < 31) {
             TextView old = text("The icon sizes need Android 12 or later.", 13, false);
             old.setAlpha(0.7f);
