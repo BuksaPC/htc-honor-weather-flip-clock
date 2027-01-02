@@ -2,11 +2,17 @@
 # Rebuilds HTC-WeatherClock-v1.2.15-breezy.apk from apktool-project-breezy + breezybridge.
 # breezybridge/stubs are compile-time stand-ins for smali classes the Java code calls; they are not dexed.
 # ./build-breezy.sh --debug: the adb test hooks stay reachable (FlipClockTicker exported), output *-debug.apk.
+# ./build-breezy.sh --hide-widget-label: hide launcher widget captions on ColorOS / OxygenOS (zero-width space).
 set -e
 cd "$(dirname "$0")"
-DEBUG=""; SUFFIX=""
-if [ "$1" = "--debug" ]; then DEBUG="--debug"; SUFFIX="-debug"; fi
-python3 tools/breezy_manifest.py apktool-project-124/AndroidManifest.xml apktool-project-breezy/AndroidManifest.xml $DEBUG > /dev/null
+DEBUG=""; HIDE_LABEL=""; SUFFIX=""
+for arg in "$@"; do
+    case "$arg" in
+        --debug) DEBUG="--debug"; SUFFIX="-debug" ;;
+        --hide-widget-label) HIDE_LABEL="--hide-widget-label" ;;
+    esac
+done
+python3 tools/breezy_manifest.py apktool-project-124/AndroidManifest.xml apktool-project-breezy/AndroidManifest.xml $DEBUG $HIDE_LABEL > /dev/null
 SDK=~/Android/Sdk; BT=$SDK/build-tools/36.0.0; JAR=$SDK/platforms/android-36/android.jar
 rm -rf out && mkdir -p out/stubs out/classes out/dex
 javac -nowarn -source 11 -target 11 -cp $JAR -d out/stubs $(find breezybridge/stubs -name '*.java')

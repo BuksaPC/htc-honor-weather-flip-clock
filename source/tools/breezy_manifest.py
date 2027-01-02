@@ -1,8 +1,11 @@
 """Turns the 1.2.4 (Honor) binary manifest into the Breezy edition's.
 
-usage: breezy_manifest.py <in AndroidManifest.xml> <out AndroidManifest.xml> [--debug]
+usage: breezy_manifest.py <in AndroidManifest.xml> <out AndroidManifest.xml> [--debug] [--hide-widget-label]
 
 --debug keeps FlipClockTicker exported, for the adb test hooks (ClockLog INFLATE_TEST / CASCADE_TEST).
+--hide-widget-label sets android:label to a zero-width space on WeatherClock4x2 and WeatherClock3x2
+so launchers that force a caption beneath widgets (e.g. ColorOS / OxygenOS) hide it without changing
+the app name in Android Settings.
 """
 import os
 import sys
@@ -26,6 +29,7 @@ OPENMETEO = 'com.htc.widget.weatherclock.openmeteo.'
 
 src, dst = sys.argv[1:3]
 DEBUG = '--debug' in sys.argv[3:]
+HIDE_WIDGET_LABEL = '--hide-widget-label' in sys.argv[3:]
 a = Axml(open(src, 'rb').read())
 strings = a.pool.strings
 
@@ -118,6 +122,21 @@ a.insert_before_end(a.find('application')[0], diag)
 # The weather widgets' settings screen (HtcClockSetting hands weather widgets over to it).
 settings = a.element('activity', [('name', OPENMETEO + 'WeatherSettingsActivity'), ('exported', False)])
 a.insert_before_end(a.find('application')[0], settings)
+
+# Optional: hide launcher widget captions on ColorOS / OxygenOS by replacing android:label on the
+# 4x2 and 3x2 weather clock receivers with a zero-width space (leaving <application android:label> intact).
+if HIDE_WIDGET_LABEL:
+    TYPE_STRING = 0x03
+    vi = a.pool.index('\u200b')
+    for receiver_name in (
+        'com.htc.widget.weatherclock.WeatherClock4x2',
+        'com.htc.widget.weatherclock.WeatherClock3x2',
+    ):
+        for i in a.find('receiver', name=receiver_name):
+            for at in a.nodes[i].attrs:
+                if a.s(at[1]) == 'label':
+                    at[2], at[5], at[6] = vi, TYPE_STRING, vi
+                    break
 
 open(dst, 'wb').write(a.build())
 print('permissions:', [a.attr(a.nodes[i], 'name') for i in a.find('uses-permission')])

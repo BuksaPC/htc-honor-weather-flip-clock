@@ -22,7 +22,7 @@ sets; the getLayout patch now picks by the setting instead):
 The flaps differ in one way: they show the full digit, clipped at the hinge by a half-height frame, instead of
 clock_weather_N_top/_bot (there are not enough spare drawables for 20 more images).
 
-usage: build_classic.py <v1.2.6 apk> <HtcClockWidget.apk> <apktool-project>
+usage: build_classic.py <v1.2.6 apk> <HtcClockWidget.apk> <apktool-project> [--hd] [--font <path.ttf>]
 """
 import io
 import os
@@ -266,34 +266,60 @@ def layouts(apk):
 
 
 def main():
-    apk, clock_apk, project = sys.argv[1], sys.argv[2], sys.argv[3]
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("apk")
+    parser.add_argument("clock_apk")
+    parser.add_argument("project")
+    parser.add_argument("--hd", action="store_true",
+                        help="Generate crisp procedural 2x xxxhdpi artwork via classic_hd.py.")
+    parser.add_argument("--font", default=None,
+                        help="Optional TTF font path forwarded to classic_hd.py when --hd is set.")
+    args = parser.parse_args()
+    apk, clock_apk, project = args.apk, args.clock_apk, args.project
     from PIL import Image
     with zipfile.ZipFile(clock_apk) as z:
         def png(name):
             return Image.open(io.BytesIO(z.read(SRC.format(name)))).convert("RGBA")
         os.makedirs(os.path.dirname(f"{project}/{SLOT}"), exist_ok=True)
-        for n in range(10):
-            digit(png(f"flip_{n}")).save(f"{project}/{SLOT.format(n)}", "WEBP", lossless=True)
-        for name in (FACE_TOP, FACE_BOTTOM):
-            face = png(name).resize(FACE_SIZE, Image.LANCZOS)
-            if name == FACE_TOP:
-                # The Desire's hinge line (flip_clock_divider) along the top half's lower edge.
-                line = png("flip_clock_divider")
-                line = line.resize((FACE_SIZE[0] * line.width // 173, 6), Image.LANCZOS)
-                face.alpha_composite(line, ((FACE_SIZE[0] - line.width) // 2, FACE_SIZE[1] - 6))
-            face.save(f"{project}/{ART_FILE.format(ART[name])}", "WEBP", lossless=True)
-        for name in (AM, PM):
-            img = png(name)
-            img = img.resize((round(img.width * AMPM_CANVAS[1] / img.height), AMPM_CANVAS[1]), Image.LANCZOS)
-            canvas = Image.new("RGBA", AMPM_CANVAS, (0, 0, 0, 0))
-            canvas.alpha_composite(img, ((AMPM_CANVAS[0] - img.width) // 2, 0))
-            canvas.save(f"{project}/{ART_FILE.format(ART[name])}", "WEBP", lossless=True)
-        tab = png("weather_clock_tab")
-        for name, (box, size) in STACKS.items():
-            tab.crop(box).resize(size, Image.LANCZOS).save(f"{project}/{ART_FILE.format(ART[name])}", "WEBP",
-                                                           lossless=True)
-        png(PANEL).resize(PANEL_SIZE, Image.LANCZOS).save(f"{project}/{ART_FILE.format(ART[PANEL])}", "WEBP",
-                                                          quality=92)
+        if args.hd:
+            import classic_hd
+            for n in range(10):
+                ref = digit(png(f"flip_{n}"))
+                classic_hd.render_digit(n, ref, font_path=args.font).save(
+                    f"{project}/{SLOT.format(n)}", "WEBP", lossless=True)
+            classic_hd.render_card_top().save(f"{project}/{ART_FILE.format(ART[FACE_TOP])}", "WEBP", lossless=True)
+            classic_hd.render_card_bot().save(f"{project}/{ART_FILE.format(ART[FACE_BOTTOM])}", "WEBP", lossless=True)
+            classic_hd.render_stack_top().save(f"{project}/{ART_FILE.format(ART[STACK_TOP])}", "WEBP", lossless=True)
+            classic_hd.render_stack_bot().save(f"{project}/{ART_FILE.format(ART[STACK_BOTTOM])}", "WEBP", lossless=True)
+            classic_hd.render_glass_panel().save(f"{project}/{ART_FILE.format(ART[PANEL])}", "WEBP", lossless=True)
+            classic_hd.render_ampm("AM", font_path=args.font).save(
+                f"{project}/{ART_FILE.format(ART[AM])}", "WEBP", lossless=True)
+            classic_hd.render_ampm("PM", font_path=args.font).save(
+                f"{project}/{ART_FILE.format(ART[PM])}", "WEBP", lossless=True)
+        else:
+            for n in range(10):
+                digit(png(f"flip_{n}")).save(f"{project}/{SLOT.format(n)}", "WEBP", lossless=True)
+            for name in (FACE_TOP, FACE_BOTTOM):
+                face = png(name).resize(FACE_SIZE, Image.LANCZOS)
+                if name == FACE_TOP:
+                    # The Desire's hinge line (flip_clock_divider) along the top half's lower edge.
+                    line = png("flip_clock_divider")
+                    line = line.resize((FACE_SIZE[0] * line.width // 173, 6), Image.LANCZOS)
+                    face.alpha_composite(line, ((FACE_SIZE[0] - line.width) // 2, FACE_SIZE[1] - 6))
+                face.save(f"{project}/{ART_FILE.format(ART[name])}", "WEBP", lossless=True)
+            for name in (AM, PM):
+                img = png(name)
+                img = img.resize((round(img.width * AMPM_CANVAS[1] / img.height), AMPM_CANVAS[1]), Image.LANCZOS)
+                canvas = Image.new("RGBA", AMPM_CANVAS, (0, 0, 0, 0))
+                canvas.alpha_composite(img, ((AMPM_CANVAS[0] - img.width) // 2, 0))
+                canvas.save(f"{project}/{ART_FILE.format(ART[name])}", "WEBP", lossless=True)
+            tab = png("weather_clock_tab")
+            for name, (box, size) in STACKS.items():
+                tab.crop(box).resize(size, Image.LANCZOS).save(f"{project}/{ART_FILE.format(ART[name])}", "WEBP",
+                                                               lossless=True)
+            png(PANEL).resize(PANEL_SIZE, Image.LANCZOS).save(f"{project}/{ART_FILE.format(ART[PANEL])}", "WEBP",
+                                                              quality=92)
 
     resdump = subprocess.run([bl.AAPT2, "dump", "resources", apk], capture_output=True, text=True).stdout
     resid = {(m.group(2), m.group(3)): m.group(1)
